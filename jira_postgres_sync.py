@@ -17,7 +17,7 @@ from jira_core import (
 
 UPSERT_SQL = """
 INSERT INTO jira_issues (
-    issue_id, issue_key, summary, issue_type, status, status_category,
+    issue_id, issue_key, summary, description, issue_type, status, status_category,
     project_key, project_name, project_type, priority, resolution,
     assignee, reporter, creator, jira_created_at, jira_updated_at,
     jira_resolution_at, affects_versions, fix_versions, watchers,
@@ -27,7 +27,7 @@ INSERT INTO jira_issues (
     issue_url, raw_json, db_created_at, db_updated_at
 )
 VALUES (
-    %(issue_id)s, %(issue_key)s, %(summary)s, %(issue_type)s, %(status)s,
+    %(issue_id)s, %(issue_key)s, %(summary)s, %(description)s, %(issue_type)s, %(status)s,
     %(status_category)s, %(project_key)s, %(project_name)s, %(project_type)s,
     %(priority)s, %(resolution)s, %(assignee)s, %(reporter)s, %(creator)s,
     %(jira_created_at)s, %(jira_updated_at)s, %(jira_resolution_at)s,
@@ -41,6 +41,7 @@ ON CONFLICT (issue_id)
 DO UPDATE SET
     issue_key = EXCLUDED.issue_key,
     summary = EXCLUDED.summary,
+    description = EXCLUDED.description,
     issue_type = EXCLUDED.issue_type,
     status = EXCLUDED.status,
     status_category = EXCLUDED.status_category,
@@ -74,6 +75,7 @@ DO UPDATE SET
 WHERE jira_issues.jira_updated_at IS DISTINCT FROM EXCLUDED.jira_updated_at
    OR jira_issues.raw_json IS DISTINCT FROM EXCLUDED.raw_json
    OR jira_issues.jira_resolution_at IS DISTINCT FROM EXCLUDED.jira_resolution_at
+   OR jira_issues.description IS DISTINCT FROM EXCLUDED.description
    OR jira_issues.severity IS DISTINCT FROM EXCLUDED.severity
    OR jira_issues.security_scan_type IS DISTINCT FROM EXCLUDED.security_scan_type
    OR jira_issues.security_cvss IS DISTINCT FROM EXCLUDED.security_cvss
@@ -98,6 +100,7 @@ def initialize_database(conn):
             issue_id BIGINT PRIMARY KEY,
             issue_key VARCHAR(100) UNIQUE NOT NULL,
             summary TEXT,
+            description TEXT,
             issue_type VARCHAR(100),
             status VARCHAR(100),
             status_category VARCHAR(100),
@@ -135,6 +138,7 @@ def initialize_database(conn):
         cur.execute("ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS raw_json JSONB;")
         cur.execute("ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS cross_functional_team TEXT;")
         cur.execute("ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS seccon TEXT;")
+        cur.execute("ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS description TEXT;")
         cur.execute("ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS severity TEXT;")
         cur.execute("ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS security_scan_type TEXT;")
         cur.execute("ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS security_cvss NUMERIC(4,1);")
@@ -176,7 +180,7 @@ def initialize_database(conn):
             security_status_next_version, security_backlog_jira_id,
             vulnerability_category, security_level, jira_created_at, jira_updated_at, jira_resolution_at,
             affects_versions, fix_versions, watchers, issue_url,
-            db_created_at, db_updated_at
+            db_created_at, db_updated_at, description
         FROM jira_issues;
         """)
     conn.commit()

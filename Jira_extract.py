@@ -55,6 +55,7 @@ def main():
         "issue_id": "Issue id",
         "issue_key": "Issue key",
         "summary": "Summary",
+        "description": "Description",
         "issue_type": "Issue Type",
         "status": "Status",
         "status_category": "Status Category",
@@ -89,7 +90,18 @@ def main():
         if column in df.columns:
             df[column] = pd.to_datetime(df[column], errors="coerce", utc=True).dt.tz_localize(None)
 
-    df.to_excel(args.xlsx, index=False, engine="openpyxl")
+    # Excel limits cells to 32,767 characters. Keep the full text in CSV.
+    excel = df.copy()
+    excel["Description"] = excel["Description"].map(
+        lambda s: s[:32764] + "..." if s and len(s) > 32767 else s
+    )
+    with pd.ExcelWriter(args.xlsx, engine="openpyxl") as writer:
+        excel.to_excel(writer, index=False)
+        # Jira text beginning with "=" must stay literal in the workbook.
+        sheet = writer.sheets["Sheet1"]
+        column = excel.columns.get_loc("Description") + 1
+        for row in range(2, len(excel) + 2):
+            sheet.cell(row, column).data_type = "s"
     df.to_csv(args.csv, index=False, encoding="utf-8-sig")
 
     print("Excel:", args.xlsx)

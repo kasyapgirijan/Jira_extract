@@ -120,6 +120,8 @@ The PostgreSQL database and user must already exist.
 
 Each Jira page is UPSERTed and committed using Jira `issue_id` as the primary key. If a later Jira page fails because of a transient network problem, pages already written remain in PostgreSQL, but the successful-sync checkpoint is **not** advanced. A retry safely replays data using `ON CONFLICT`.
 
+Jira Description is exported as multiline text in Excel, CSV, jira_issues.description and vw_security_jira_issues.description. Excel shortens descriptions longer than 32,767 characters with an ellipsis. CSV and PostgreSQL retain the full text. Run the full sync once to populate historical descriptions, then resume incremental sync.
+
 When a newly-added field such as `Severity` needs to be backfilled for existing historical rows, run one `--full` sync. The schema migration itself is automatic (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`).
 
 ## Incremental sync

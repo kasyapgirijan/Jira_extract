@@ -276,9 +276,38 @@ def discover_fields(client):
     }
 
 
+def description_text(value):
+    """Flatten Jira Cloud rich text while retaining legacy plain descriptions."""
+    def render(node):
+        kind = node.get("type")
+        attrs = node.get("attrs") or {}
+        if kind == "text":
+            body = node.get("text", "")
+            for mark in node.get("marks", []):
+                href = (mark.get("attrs") or {}).get("href")
+                if mark.get("type") == "link" and href and href != body:
+                    body += f" ({href})"
+            return body
+        if kind == "hardBreak":
+            return "\n"
+        if kind in ("mention", "emoji", "status", "inlineCard", "blockCard", "media"):
+            return attrs.get("text") or attrs.get("shortName") or attrs.get("url") or attrs.get("alt") or f"[{kind}]"
+        children = [render(child) for child in node.get("content", [])]
+        if kind == "orderedList":
+            return "\n".join(f"{i}. {item}" for i, item in enumerate(children, attrs.get("order", 1)))
+        if kind == "bulletList":
+            return "\n".join(f"- {item}" for item in children)
+        if kind == "tableRow":
+            return "\t".join(children)
+        separator = "" if kind in ("paragraph", "heading", "codeBlock") else "\n"
+        return separator.join(children)
+
+    return render(value) if isinstance(value, dict) else value
+
+
 def requested_fields(custom_fields):
     fields = [
-        "summary", "issuetype", "status", "project", "priority", "resolution",
+        "summary", "description", "issuetype", "status", "project", "priority", "resolution",
         "resolutiondate", "assignee", "reporter", "creator", "created", "updated",
         "versions", "fixVersions", "watches", "security",
     ]
@@ -312,6 +341,7 @@ def issue_to_record(issue, site_url, custom_fields):
         "issue_id": int(issue["id"]),
         "issue_key": issue.get("key"),
         "summary": fields.get("summary"),
+        "description": description_text(fields.get("description")),
         "issue_type": issue_type.get("name"),
         "status": status.get("name"),
         "status_category": (status.get("statusCategory") or {}).get("name"),
