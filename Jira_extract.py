@@ -93,7 +93,7 @@ def main():
     # Excel limits cells to 32,767 characters. Keep the full text in CSV.
     excel = df.copy()
     excel["Description"] = excel["Description"].map(
-        lambda s: s[:32764] + "..." if s and len(s) > 32767 else s
+        lambda s: s[:32764] + "..." if isinstance(s, str) and len(s) > 32767 else s
     )
     with pd.ExcelWriter(args.xlsx, engine="openpyxl") as writer:
         excel.to_excel(writer, index=False)
