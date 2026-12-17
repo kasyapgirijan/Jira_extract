@@ -1,4 +1,7 @@
 import argparse
+import re
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import pandas as pd
 
@@ -90,22 +93,41 @@ def main():
         if column in df.columns:
             df[column] = pd.to_datetime(df[column], errors="coerce", utc=True).dt.tz_localize(None)
 
-    # Excel limits cells to 32,767 characters. Keep the full text in CSV.
-    excel = df.copy()
-    excel["Description"] = excel["Description"].map(
-        lambda s: s[:32764] + "..." if isinstance(s, str) and len(s) > 32767 else s
-    )
-    with pd.ExcelWriter(args.xlsx, engine="openpyxl") as writer:
-        excel.to_excel(writer, index=False)
-        # Jira text beginning with "=" must stay literal in the workbook.
-        sheet = writer.sheets["Sheet1"]
-        column = excel.columns.get_loc("Description") + 1
-        for row in range(2, len(excel) + 2):
-            sheet.cell(row, column).data_type = "s"
     df.to_csv(args.csv, index=False, encoding="utf-8-sig")
-
+    print("CSV:", args.csv, flush=True)
+    write_excel(df, args.xlsx)
     print("Excel:", args.xlsx)
-    print("CSV:", args.csv)
+
+
+# XML 1.0 excludes these characters, but allows tabs and line breaks.
+INVALID_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def excel_value(value):
+    if not isinstance(value, str):
+        return value
+    text = INVALID_XML.sub("", value)
+    return text[:32764] + "..." if len(text) > 32767 else text
+
+
+def write_excel(df, filename):
+    excel = df.copy()
+    for column in excel.select_dtypes(include=["object", "string"]):
+        excel[column] = excel[column].map(excel_value)
+    # Replace the previous workbook only after the new one closes successfully.
+    target = Path(filename)
+    with NamedTemporaryFile(dir=target.parent, suffix=".xlsx", delete=False) as tmp:
+        staging = Path(tmp.name)
+    try:
+        with pd.ExcelWriter(staging, engine="openpyxl") as writer:
+            excel.to_excel(writer, index=False)
+            for row in writer.sheets["Sheet1"].iter_rows(min_row=2):
+                for cell in row:
+                    if cell.data_type in ("f", "e"):
+                        cell.data_type = "s"
+        staging.replace(target)
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
